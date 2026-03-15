@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bunny Runner</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(180deg, #4A90E2 0%, #87CEEB 100%);
+            /* Bright Blue Meadow Sky */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .game-info {
+            position: absolute;
+            top: 5vmin;
+            left: 5vmin;
+            color: white;
+            font-size: 5vmin;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.6);
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 5vmin;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            text-align: center;
+            font-size: 4vmin;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            opacity: 0.8;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px 20px;
+            border-radius: 20px;
+            display: none;
+            /* Hidden on start */
+        }
+
+        .start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+
+        .title {
+            color: #fff;
+            font-size: 12vmin;
+            font-weight: 900;
+            text-shadow: 0 8px 20px rgba(0, 0, 0, 0.6), 0 -2px 5px rgba(255, 255, 255, 0.3);
+            margin-bottom: 40px;
+            text-align: center;
+            letter-spacing: 2px;
+            -webkit-text-stroke: 2px #3498db;
+        }
+
+        .play-btn {
+            background: linear-gradient(135deg, #f1c40f, #f39c12);
+            color: white;
+            font-size: 6vmin;
+            font-weight: 800;
+            padding: 15px 50px;
+            border: 4px solid white;
+            border-radius: 50px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), inset 0 3px 6px rgba(255, 255, 255, 0.4);
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        .play-btn:active {
+            transform: scale(0.92);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+        }
+
+        .sound-btn {
+            position: absolute;
+            top: 5vmin;
+            right: 5vmin;
+            background: rgba(0, 0, 0, 0.3);
+            color: white;
+            font-size: 4vmin;
+            padding: 10px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            z-index: 20;
+            width: 8vmin;
+            height: 8vmin;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.6);
+            transition: transform 0.1s;
+        }
+
+        .sound-btn:active {
+            transform: scale(0.9);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game-info">
+        <div
+            style="background: rgba(0,0,0,0.3); padding: 5px 15px; border-radius: 15px; border: 2px solid rgba(255,255,255,0.2);">
+            Score: <span id="score">0</span></div>
+    </div>
+
+    <div class="sound-btn" id="soundBtn">🔊</div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls" id="controlsHints">
+        Tap to Jump
+    </div>
+
+    <div class="start-screen" id="startScreen">
+        <div class="title">Bunny Jump</div>
+        <button class="play-btn" id="playBtn">Play</button>
+    </div>
+
+    <script>
+        // Android JavaScript Interface
+        let android = window.android || null;
+        let GameScore = "0";
+        let bestScore = "0";
+
+        // Game variables
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const startScreen = document.getElementById('startScreen');
+        const playBtn = document.getElementById('playBtn');
+        const controlsHints = document.getElementById('controlsHints');
+        const soundBtn = document.getElementById('soundBtn');
+
+        let soundEnabled = true;
+
+        soundBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            soundEnabled = !soundEnabled;
+            soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) {
+                initAudio();
+            }
+        });
+
+        // Load Bunny Images (1.png to 8.png)
+        const bunnyFrames = [];
+        let framesLoaded = 0;
+        for (let i = 1; i <= 8; i++) {
+            let img = new Image();
+            img.src = `./images/${i}.png`;
+            img.onload = () => { framesLoaded++; };
+            bunnyFrames.push(img);
+        }
+
+        // Load Carrot Image
+        const carrotImg = new Image();
+        carrotImg.src = './carrot.png';
+        let carrotLoaded = false;
+        carrotImg.onload = () => { carrotLoaded = true; };
+
+        // Resize canvas to fill window
+        function resizeResponsive() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ground.y = canvas.height * 0.85;
+            player.x = Math.max(canvas.width * 0.15, 30);
+            player.width = Math.min(canvas.width * 0.12, 60);
+            player.height = player.width * 1.5;
+            if (player.y > ground.y - player.height && !isJumping) {
+                player.y = ground.y - player.height;
+            } else if (player.y === 0) { // Initial
+                player.y = ground.y - player.height;
+            }
+        }
+        window.addEventListener('resize', resizeResponsive);
+
+        // Game state
+        let gameState = 'start'; // 'start', 'playing', 'gameOver'
+        let score = 0;
+        let bestGameScore = 0;
+        let baseSpeed = 3;
+        let gameSpeed = baseSpeed;
+        let gravity = 0;
+        let isJumping = false;
+        let jumpPower = 0;
+        let frameCount = 0;
+
+        // Player
+        const player = {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            vy: 0
+        };
+
+        // Ground
+        const ground = {
+            y: 0
+        };
+
+        // Initialize variables that depend on size
+        resizeResponsive();
+
+        // Dynamically adjust physics based on screen size
+        function updatePhysics() {
+            gravity = canvas.height * 0.0018;
+            jumpPower = canvas.height * 0.033;
+
+            // SLOWED DOWN BASE SPEED
+            baseSpeed = canvas.width * 0.005;
+            if (baseSpeed < 3.5) baseSpeed = 3.5;
+            if (baseSpeed > 6.0) baseSpeed = 6.0;
+
+            // Speed increases slowly along with score
+            gameSpeed = baseSpeed + (Math.floor(score / 100) * 0.4);
+        }
+        updatePhysics(); // Apply once
+
+        // Entities
+        let obstacles = [];
+        let obstacleTimer = 0;
+        let obstacleFrequency = 90;
+
+        let coins = [];
+        let coinTimer = 0;
+
+        let clouds = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        function initClouds() {
+            clouds = [];
+
+            // 1. at a time 2 cloudes should appear
+            for (let i = 0; i < 2; i++) {
+                clouds.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * (canvas.height * 0.4),
+
+                    scale: 0.8 + Math.random() * 1.2,      // width
+                    verticalScale: 1.3 + Math.random() * 0.7, // height (taller)
+
+                    speed: 0.2 + Math.random() * 0.5
+                });
+            }
+        }
+
+
+        //intit ground 
+        const grassBlades = [];
+        const rocks = [];
+        let groundOffset = 0;
+
+        function initGround() {
+
+            for (let i = 0; i < 50; i++) {
+                grassBlades.push({
+                    x: Math.random() * canvas.width * 2,
+                    height: 6 + Math.random() * 8
+                });
+            }
+
+            for (let i = 0; i < 20; i++) {
+
+                let sizeType = Math.random();
+
+                let radius;
+
+                if (sizeType < 0.3) {
+                    radius = 10 + Math.random() * 5; // big rocks
+                } else if (sizeType < 0.7) {
+                    radius = 6 + Math.random() * 3; // medium rocks
+                } else {
+                    radius = 3 + Math.random() * 2; // small rocks
+                }
+
+                rocks.push({
+                    x: Math.random() * canvas.width * 2,
+                    y: ground.y + 25 + Math.random() * 70,
+                    r: radius
+                });
+
+            }
+
+        }
+
+        // Audio Context and Sound Effects
+        const AudioContextWindow = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx && AudioContextWindow) {
+                audioCtx = new AudioContextWindow();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+
+            if (!audioCtx || !soundEnabled) return;
+
+            const now = audioCtx.currentTime;
+
+            function createOsc(freq, type, gainValue) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+
+                gain.gain.setValueAtTime(gainValue, now);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                return { osc, gain };
+            }
+
+            /* ---------- JUMP SOUND ---------- */
+
+            if (type === "jump") {
+
+                const o1 = createOsc(280, "triangle", 0.25);
+                const o2 = createOsc(420, "sine", 0.15);
+
+                o1.osc.frequency.exponentialRampToValueAtTime(700, now + 0.18);
+                o2.osc.frequency.exponentialRampToValueAtTime(900, now + 0.18);
+
+                o1.gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                o2.gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+
+                o1.osc.start(now);
+                o2.osc.start(now);
+
+                o1.osc.stop(now + 0.18);
+                o2.osc.stop(now + 0.18);
+            }
+
+            /* ---------- COIN SOUND ---------- */
+
+            else if (type === "coin") {
+
+                const o1 = createOsc(988, "square", 0.2);
+                const o2 = createOsc(1319, "triangle", 0.15);
+
+                o1.gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                o2.gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+                o1.osc.start(now);
+                o2.osc.start(now + 0.05);
+
+                o1.osc.stop(now + 0.25);
+                o2.osc.stop(now + 0.3);
+            }
+
+            /* ---------- GAME OVER SOUND ---------- */
+
+            else if (type === "gameOver") {
+
+                const o1 = createOsc(250, "sawtooth", 0.35);
+
+                o1.osc.frequency.exponentialRampToValueAtTime(60, now + 0.6);
+
+                o1.gain.gain.setValueAtTime(0.35, now);
+                o1.gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+
+                o1.osc.start(now);
+                o1.osc.stop(now + 0.6);
+            }
+        }
+
+        // Start Game
+        playBtn.addEventListener('click', () => {
+            initAudio();
+            startScreen.style.display = 'none';
+            controlsHints.style.display = 'block';
+            gameState = 'playing';
+
+            // reset
+            score = 0;
+            obstacles = [];
+            coins = [];
+            particles = [];
+            floatingTexts = [];
+            frameCount = 0;
+            updatePhysics();
+            gameSpeed = baseSpeed;
+            player.y = ground.y - player.height;
+            player.vy = 0;
+            isJumping = false;
+        });
+
+        // Event listeners
+        function setupEvents() {
+            const handleJump = (e) => {
+                // Ignore clicks on the play button
+                if (e.target === playBtn) return;
+
+                initAudio(); // Ensure audio context is ready on interaction
+
+                if (e.type === 'touchstart') e.preventDefault();
+
+                if (gameState === 'playing') {
+                    if (!isJumping) {
+                        // 3. jumping hight should be depends on the hight of the obticles
+                        let nextObstacle = obstacles.find(obs => !obs.passed && obs.x > player.x);
+                        let dynamicJumpPower = canvas.height * 0.033; // Default
+
+                        if (nextObstacle) {
+                            // Scale jump power based on obstacle height to width ratio
+                            let obstacleRatio = nextObstacle.height / (canvas.height * 0.1);
+                            // Add up to 30% more jump power for tall obstacles, minimum normal jump
+                            dynamicJumpPower = dynamicJumpPower * Math.max(1.0, Math.min(1.3, obstacleRatio * 1.1));
+                        }
+
+                        player.vy = -dynamicJumpPower;
+                        isJumping = true;
+                        playSound('jump');
+                        createDustParticles();
+                    }
+                } else if (gameState === 'gameOver') {
+                    onRestartClick();
+                }
+            };
+
+            canvas.addEventListener('touchstart', handleJump, { passive: false });
+            canvas.addEventListener('mousedown', handleJump);
+
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' || e.code === 'ArrowUp') {
+                    initAudio(); // Ensure audio context is active
+                    if (gameState === 'start') {
+                        playBtn.click();
+                        return;
+                    }
+
+                    e.preventDefault();
+                    if (gameState === 'playing') {
+                        if (!isJumping) {
+                            // 3. jumping hight should be depends on the hight of the obticles
+                            let nextObstacle = obstacles.find(obs => !obs.passed && obs.x > player.x);
+                            let dynamicJumpPower = canvas.height * 0.033; // Default
+
+                            if (nextObstacle) {
+                                let obstacleRatio = nextObstacle.height / (canvas.height * 0.1);
+                                dynamicJumpPower = dynamicJumpPower * Math.max(1.0, Math.min(1.3, obstacleRatio * 1.1));
+                            }
+
+                            player.vy = -dynamicJumpPower;
+                            isJumping = true;
+                            playSound('jump');
+                            createDustParticles();
+                        }
+                    } else if (gameState === 'gameOver') {
+                        onRestartClick();
+                    }
+                }
+            });
+        }
+
+        function createDustParticles() {
+            for (let i = 0; i < 10; i++) {
+                particles.push({
+                    x: player.x + player.width / 2,
+                    y: ground.y,
+                    vx: (Math.random() - 0.5) * 4 - gameSpeed / 2,
+                    vy: (Math.random() - 1) * 3,
+                    life: 1.0,
+                    size: Math.random() * 5 + 2,
+                    color: 'rgba(200, 190, 180, 0.6)'
+                });
+            }
+        }
+
+        function createCoinParticles(x, y) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    size: Math.random() * 4 + 2,
+                    color: '#f1c40f'
+                });
+            }
+        }
+
+        function updatePlayer() {
+            player.vy += gravity;
+            player.y += player.vy;
+
+            if (player.y + player.height > ground.y) {
+                player.y = ground.y - player.height;
+                player.vy = 0;
+                if (isJumping) {
+                    createDustParticles();
+                }
+                isJumping = false;
+            }
+        }
+
+        function spawnObstacle() {
+            let obstacleType = Math.random() > 0.5 ? 'rock' : 'stump';
+            let width = Math.min(canvas.width * 0.08, 50) * (0.8 + Math.random() * 0.6);
+            let height = width * (obstacleType === 'rock' ? 0.8 : 1.2);
+
+            obstacles.push({
+                x: canvas.width,
+                y: ground.y - height,
+                width: width,
+                height: height,
+                type: obstacleType,
+                passed: false
+            });
+        }
+
+        function updateObstacles() {
+            obstacleTimer++;
+
+            let currentFrequency = Math.max(50, obstacleFrequency - Math.floor(score / 100) * 2);
+
+            if (obstacleTimer > currentFrequency + Math.random() * 30) {
+                spawnObstacle();
+                obstacleTimer = 0;
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].x -= gameSpeed;
+
+                let hitBoxMarginX = obstacles[i].width * 0.15;
+                let hitBoxMarginY = obstacles[i].height * 0.15;
+
+                let playerHitMarginX = player.width * 0.2;
+                let playerHitMarginY = player.height * 0.1;
+
+                let rect1 = {
+                    x: player.x + playerHitMarginX,
+                    y: player.y + playerHitMarginY,
+                    width: player.width - playerHitMarginX * 2,
+                    height: player.height - playerHitMarginY * 2
+                };
+
+                let rect2 = {
+                    x: obstacles[i].x + hitBoxMarginX,
+                    y: obstacles[i].y + hitBoxMarginY,
+                    width: obstacles[i].width - hitBoxMarginX * 2,
+                    height: obstacles[i].height - hitBoxMarginY * 2
+                };
+
+                if (checkCollision(rect1, rect2)) {
+                    gameOver();
+                    return;
+                }
+
+                // Small score just for passing obstacle
+                if (!obstacles[i].passed && obstacles[i].x + obstacles[i].width < player.x) {
+                    score += 0; // Used to be 10, now coins are 10
+                    obstacles[i].passed = true;
+                }
+
+                if (obstacles[i].x + obstacles[i].width < 0) {
+                    obstacles.splice(i, 1);
+                }
+            }
+        }
+
+        function spawnCoin() {
+            let heightOffset = Math.random() * (player.height * 1.5) + player.height;
+            let radius = Math.min(canvas.width * 0.03, 15);
+            coins.push({
+                x: canvas.width + radius,
+                y: ground.y - heightOffset,
+                radius: radius,
+                angle: 0
+            });
+        }
+
+        function updateCoins() {
+            coinTimer++;
+
+            if (coinTimer > 60 && Math.random() < 0.03) {
+                spawnCoin();
+                coinTimer = 0;
+            }
+
+            for (let i = coins.length - 1; i >= 0; i--) {
+                let c = coins[i];
+                c.x -= gameSpeed;
+                c.angle += 0.1;
+
+                let distX = Math.abs(c.x - (player.x + player.width / 2));
+                let distY = Math.abs(c.y - (player.y + player.height / 2));
+
+                // Collision Detection with Player
+                let hitDistanceX = player.width / 2 + c.radius;
+                let hitDistanceY = player.height / 2 + c.radius;
+
+                if (distX <= hitDistanceX && distY <= hitDistanceY) {
+                    score += 10;
+                    playSound('coin');
+                    createCoinParticles(c.x, c.y);
+                    floatingTexts.push({ x: c.x, y: c.y - 20, text: "+10", life: 1, vy: -2 });
+                    coins.splice(i, 1);
+                    continue;
+                }
+
+                if (c.x + c.radius < 0) {
+                    coins.splice(i, 1);
+                }
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function checkCollision(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width &&
+                rect1.x + rect1.width > rect2.x &&
+                rect1.y < rect2.y + rect2.height &&
+                rect1.y + rect1.height > rect2.y;
+        }
+
+        function updateClouds() {
+            clouds.forEach(cloud => {
+                cloud.x -= cloud.speed * (gameSpeed / baseSpeed * 0.5);
+                if (cloud.x + 100 * cloud.scale < 0) {
+                    cloud.x = canvas.width + 50;
+                    cloud.y = Math.random() * (canvas.height * 0.4);
+                }
+            });
+        }
+
+        function updateFloatingTexts() {
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                let ft = floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life -= 0.02;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        function drawFloatingTexts() {
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.fillStyle = '#f1c40f';
+                ctx.font = 'bold 5vmin Arial';
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 3;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+        function updateScore() {
+            scoreElement.textContent = score;
+            if (score > bestGameScore) {
+                bestGameScore = score;
+            }
+        }
+
+        function gameOver() {
+            playSound('gameOver');
+            gameState = 'gameOver';
+            GameScore = score.toString();
+            bestScore = bestGameScore.toString();
+            controlsHints.style.display = 'none';
+
+            if (android) {
+                android.gameScore(GameScore, bestScore);
+                android.onGameOver(GameScore, bestScore);
+                android.gameOver(true);
+            }
+        }
+
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
+
+            // Slower and smoother bobbing
+            let runCycle = frameCount * 0.06;
+
+            if (!isJumping) {
+                let bob = Math.abs(Math.sin(runCycle)) * 2.5;
+                ctx.translate(0, -bob);
+            } else {
+                // Slight rotation when jumping
+                let rot = Math.min(Math.max(player.vy * 0.01, -0.08), 0.08);
+                ctx.rotate(rot);
+            }
+
+            const w = player.width * 1.5;
+            const h = player.height * 1.2;
+
+            ctx.shadowColor = "rgba(0,0,0,0.25)";
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetY = 5;
+
+            if (framesLoaded === 8) {
+
+                let frameIndex = 0;
+
+                if (isJumping) {
+                    frameIndex = 2;
+                } else {
+                    // Slower frame animation
+                    frameIndex = Math.floor(frameCount / 5) % 8;
+                }
+
+                ctx.drawImage(bunnyFrames[frameIndex], -w / 2, -h / 2, w, h);
+
+            } else {
+
+                ctx.fillStyle = "white";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+            }
+
+            ctx.restore();
+        }
+
+        function drawGround() {
+
+            if (gameState === 'playing') {
+                groundOffset -= gameSpeed;
+
+                if (groundOffset <= -canvas.width) {
+                    groundOffset = 0;
+                }
+            }
+
+            for (let layer = 0; layer < 2; layer++) {
+
+                let baseX = groundOffset + layer * canvas.width;
+
+                // Ground gradient
+                let groundGradient = ctx.createLinearGradient(0, ground.y, 0, canvas.height);
+                groundGradient.addColorStop(0, '#556B2F');
+                groundGradient.addColorStop(0.1, '#8B4513');
+                groundGradient.addColorStop(1, '#3E1F00');
+
+                ctx.fillStyle = groundGradient;
+                ctx.fillRect(baseX, ground.y, canvas.width, canvas.height - ground.y);
+
+                // Top grass strip
+                ctx.fillStyle = '#6B8E23';
+                ctx.fillRect(baseX, ground.y, canvas.width, 10);
+
+
+                /* -------- Grass blades -------- */
+
+                ctx.strokeStyle = '#7CFC00';
+                ctx.lineWidth = 2;
+
+                grassBlades.forEach(g => {
+
+                    let x = baseX + g.x;
+
+                    ctx.beginPath();
+                    ctx.moveTo(x, ground.y);
+                    ctx.lineTo(x + 2, ground.y - g.height);
+                    ctx.stroke();
+
+                });
+
+
+                /* -------- Rocks -------- */
+
+                rocks.forEach(r => {
+
+                    let x = baseX + r.x;
+
+                    ctx.fillStyle = '#5c4033';
+
+                    ctx.beginPath();
+                    ctx.ellipse(x, r.y, r.r, r.r * 0.6, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                    ctx.beginPath();
+                    ctx.ellipse(x - 1, r.y - 1, r.r * 0.3, r.r * 0.2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                });
+
+            }
+        }
+
+        function drawObstacles() {
+            obstacles.forEach(obstacle => {
+                ctx.save();
+
+                ctx.shadowColor = "rgba(0,0,0,0.5)";
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetX = -5;
+                ctx.shadowOffsetY = 5;
+
+                if (obstacle.type === 'rock') {
+                    ctx.fillStyle = '#7f8c8d';
+                    ctx.beginPath();
+                    ctx.ellipse(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2 + obstacle.height * 0.2,
+                        obstacle.width / 2, obstacle.height / 2 * 0.8, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#95a5a6';
+                    ctx.beginPath();
+                    ctx.ellipse(obstacle.x + obstacle.width / 2 - obstacle.width * 0.1, obstacle.y + obstacle.height / 2,
+                        obstacle.width * 0.3, obstacle.height * 0.3, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                } else {
+                    // Tree Stump
+                    ctx.fillStyle = '#5c4033';
+                    ctx.beginPath();
+                    ctx.moveTo(obstacle.x + obstacle.width * 0.2, obstacle.y + obstacle.height);
+                    ctx.lineTo(obstacle.x + obstacle.width * 0.3, obstacle.y + obstacle.height * 0.2);
+                    ctx.lineTo(obstacle.x + obstacle.width * 0.7, obstacle.y + obstacle.height * 0.2);
+                    ctx.lineTo(obstacle.x + obstacle.width * 0.8, obstacle.y + obstacle.height);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#d35400';
+                    ctx.beginPath();
+                    ctx.ellipse(obstacle.x + obstacle.width * 0.5, obstacle.y + obstacle.height * 0.2,
+                        obstacle.width * 0.2, obstacle.height * 0.1, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#271000';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height * 0.4);
+                    ctx.lineTo(obstacle.x + obstacle.width * 0.4, obstacle.y + obstacle.height * 0.8);
+                    ctx.moveTo(obstacle.x + obstacle.width * 0.6, obstacle.y + obstacle.height * 0.3);
+                    ctx.lineTo(obstacle.x + obstacle.width * 0.6, obstacle.y + obstacle.height * 0.9);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
+        }
+        function drawCoins() {
+            coins.forEach(c => {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+
+                // Shake effect (wiggle left/right)
+                let wiggleAngle = Math.sin(c.angle * 2) * 0.2; // slight rotation
+                ctx.rotate(wiggleAngle);
+
+                let drawRadius = c.radius * 2.5; // Scale up the image to match hitbox
+
+                if (carrotLoaded) {
+                    // Draw the carrot image
+                    ctx.drawImage(carrotImg, -drawRadius / 2, -drawRadius / 2, drawRadius, drawRadius);
+                } else {
+                    // Fallback to orange circle if image fails to load
+                    ctx.beginPath();
+                    ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ff8c00'; // Orange
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            });
+        }
+
+        function drawClouds() {
+            clouds.forEach(cloud => {
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.shadowColor = 'rgba(0,0,0,0.1)';
+                ctx.shadowBlur = 15;
+                ctx.shadowOffsetY = 5;
+
+                let s = cloud.scale;
+                ctx.beginPath();
+                ctx.arc(cloud.x, cloud.y, 30 * s, 0, Math.PI * 2);
+                ctx.arc(cloud.x + 40 * s, cloud.y - 10 * s, 40 * s, 0, Math.PI * 2);
+                ctx.arc(cloud.x + 80 * s, cloud.y, 30 * s, 0, Math.PI * 2);
+                ctx.arc(cloud.x + 40 * s, cloud.y + 10 * s, 35 * s, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+        }
+
+        function drawBackground() {
+            // Bright Yellow Sun
+            ctx.fillStyle = 'rgba(255, 223, 0, 0.8)';
+            ctx.shadowColor = 'rgba(255, 223, 0, 1)';
+            ctx.shadowBlur = 50;
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.8, canvas.height * 0.2, canvas.height * 0.08, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Distant Background Mountains/Hills
+            // 2. mountaind has shar edge give the radius
+            ctx.fillStyle = 'rgba(110, 150, 180, 0.5)';
+            ctx.beginPath();
+            ctx.moveTo(0, ground.y);
+
+            // Draw smooth rolling hills rather than sharp jagged edges
+            ctx.quadraticCurveTo(canvas.width * 0.1, ground.y - canvas.height * 0.25, canvas.width * 0.3, ground.y - canvas.height * 0.1);
+            ctx.quadraticCurveTo(canvas.width * 0.6, ground.y - canvas.height * 0.35, canvas.width * 0.8, ground.y - canvas.height * 0.15);
+            ctx.quadraticCurveTo(canvas.width * 0.9, ground.y - canvas.height * 0.2, canvas.width, ground.y);
+
+            ctx.lineTo(canvas.width, ground.y);
+            ctx.fill();
+
+            // Stylized Background Trees (Parallax slowly)
+            ctx.fillStyle = '#228B22'; // Forest Green
+
+            // // Draw a few trees looping in background
+            // let numTrees = 5;
+            // let space = canvas.width / numTrees;
+
+            // for (let i = 0; i < numTrees + 1; i++) {
+            //     let ox = (frameCount * -gameSpeed * 0.2 + (i * space)) % (canvas.width + space);
+            //     if (ox < -space) ox += (canvas.width + space * 2);
+
+            //     // Tree Trunk
+            //     ctx.fillStyle = '#8B4513';
+            //     ctx.fillRect(ox - 10, ground.y - 40, 20, 40);
+
+            //     // Tree Leaves
+            //     ctx.fillStyle = '#228B22';
+            //     ctx.beginPath();
+            //     ctx.arc(ox, ground.y - 50, 35, 0, Math.PI * 2);
+            //     ctx.arc(ox - 20, ground.y - 30, 25, 0, Math.PI * 2);
+            //     ctx.arc(ox + 20, ground.y - 30, 25, 0, Math.PI * 2);
+            //     ctx.fill();
+            // }
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.fillStyle = p.color || 'rgba(200, 190, 180, 0.6)';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawGameOver() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 8vmin Arial';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = '#e74c3c';
+            ctx.shadowBlur = 10;
+            ctx.fillText('Game Over', canvas.width / 2, canvas.height / 2 - canvas.height * 0.1);
+
+            ctx.shadowBlur = 0;
+            ctx.font = 'bold 6vmin Arial';
+            ctx.fillText(`Score: ${score}`, canvas.width / 2, canvas.height / 2 + canvas.height * 0.02);
+
+            ctx.font = '4vmin Arial';
+            ctx.fillStyle = '#bdc3c7';
+            ctx.fillText('Tap or press Space to restart', canvas.width / 2, canvas.height / 2 + canvas.height * 0.15);
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (gameState === 'playing') {
+                frameCount++;
+                updatePhysics();
+                updateClouds();
+                updatePlayer();
+                updateObstacles();
+                updateCoins();
+                updateParticles();
+                updateFloatingTexts();
+                updateScore();
+            }
+
+            drawBackground();
+            drawClouds();
+            drawGround();
+            drawParticles();
+            drawObstacles();
+            drawCoins();
+            drawPlayer();
+            drawFloatingTexts();
+
+            if (gameState === 'gameOver') {
+                drawGameOver();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Home button handler
+        function onHomeClick() {
+            if (android) {
+                android.onHomeClick(true);
+            }
+        }
+
+        // Restart button handler
+        function onRestartClick() {
+            score = 0;
+            obstacles = [];
+            coins = [];
+            particles = [];
+            floatingTexts = [];
+            obstacleTimer = 0;
+            coinTimer = 0;
+            updatePhysics();
+            gameSpeed = baseSpeed;
+            player.y = ground.y - player.height;
+            player.vy = 0;
+            gameState = 'playing';
+            frameCount = 0;
+            isJumping = false;
+            controlsHints.style.display = 'block';
+
+            if (android) {
+                android.onRestartClick(true);
+            }
+        }
+
+        // Expose to Android JavaScriptInterface
+        window.android = {
+            gameScore: (score, bestscore) => {
+                GameScore = score;
+                console.log('GameScore updated:', score);
+            },
+            onGameOver: (score, bestscore) => {
+                GameScore = score;
+                bestScore = bestscore;
+                console.log('Game Over:', score, bestscore);
+            },
+            gameOver: (isOver) => {
+                if (isOver) {
+                    gameState = 'gameOver';
+                }
+            },
+            onHomeClick: (isHomeClick) => {
+                if (isHomeClick) {
+                    onHomeClick();
+                }
+            },
+            onRestartClick: (isRestart) => {
+                if (isRestart) {
+                    onRestartClick();
+                }
+            }
+        };
+
+        // Initialize and start
+        setupEvents();
+        initClouds();
+        initGround();
+        gameLoop();
+    </script>
+</body>
+
+</html>
